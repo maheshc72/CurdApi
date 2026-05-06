@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CRUD Items</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      background: #f4f6f9;
+      color: #1a1a2e;
+      min-height: 100vh;
+      padding: 2rem 1rem;
+    }
+
+    h1 {
+      text-align: center;
+      font-size: 1.75rem;
+      margin-bottom: 2rem;
+      color: #0f3460;
+    }
+
+    .container { max-width: 680px; margin: 0 auto; }
+
+    /* Form card */
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.08);
+      padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
+    .card h2 { font-size: 1rem; margin-bottom: 1rem; color: #0f3460; }
+
+    .form-row { display: flex; gap: .75rem; flex-wrap: wrap; }
+
+    input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      padding: .55rem .75rem;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      font-size: .95rem;
+      outline: none;
+      transition: border-color .15s;
+    }
+
+    input[type="text"]:focus { border-color: #0f3460; }
+
+    button {
+      padding: .55rem 1.1rem;
+      border: none;
+      border-radius: 6px;
+      font-size: .9rem;
+      cursor: pointer;
+      font-weight: 600;
+      transition: opacity .15s;
+      white-space: nowrap;
+    }
+
+    button:hover { opacity: .85; }
+
+    .btn-primary { background: #0f3460; color: #fff; }
+    .btn-secondary { background: #e2e8f0; color: #374151; }
+    .btn-edit { background: #f59e0b; color: #fff; padding: .35rem .75rem; font-size: .8rem; }
+    .btn-delete { background: #ef4444; color: #fff; padding: .35rem .75rem; font-size: .8rem; }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: 1.5rem;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: #1e293b;
+      color: #fff;
+      padding: .65rem 1.25rem;
+      border-radius: 8px;
+      font-size: .875rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .25s, transform .25s;
+      z-index: 999;
+    }
+
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    #toast.error { background: #ef4444; }
+
+    /* Items list */
+    #items-list { display: flex; flex-direction: column; gap: .75rem; }
+
+    .item-card {
+      background: #fff;
+      border-radius: 10px;
+      box-shadow: 0 2px 8px rgba(0,0,0,.07);
+      padding: 1rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+
+    .item-info { flex: 1; min-width: 0; }
+
+    .item-name {
+      font-weight: 700;
+      font-size: 1rem;
+      color: #0f3460;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-desc {
+      font-size: .85rem;
+      color: #6b7280;
+      margin-top: .2rem;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .item-id {
+      font-size: .75rem;
+      color: #9ca3af;
+      flex-shrink: 0;
+    }
+
+    .item-actions { display: flex; gap: .5rem; flex-shrink: 0; }
+
+    .empty {
+      text-align: center;
+      color: #9ca3af;
+      padding: 2rem 0;
+      font-size: .95rem;
+    }
+
+    /* Edit inline form */
+    .edit-row {
+      display: none;
+      gap: .5rem;
+      margin-top: .75rem;
+      flex-wrap: wrap;
+    }
+
+    .edit-row.visible { display: flex; }
+    .edit-row input { flex: 1; min-width: 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>CRUD Items</h1>
+
+    <div class="card">
+      <h2>Add Item</h2>
+      <div class="form-row">
+        <input type="text" id="new-name" placeholder="Name (required)" />
+        <input type="text" id="new-desc" placeholder="Description (optional)" />
+        <button class="btn-primary" onclick="createItem()">Add</button>
+      </div>
+    </div>
+
+    <div id="items-list"></div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    const API = '/items';
+
+    async function fetchItems() {
+      const res = await fetch(API);
+      const items = await res.json();
+      render(items);
+    }
+
+    function render(items) {
+      const list = document.getElementById('items-list');
+      if (!items.length) {
+        list.innerHTML = '<p class="empty">No items yet. Add one above.</p>';
+        return;
+      }
+      list.innerHTML = items.map(item => `
+        <div class="item-card" id="card-${item.id}">
+          <span class="item-id">#${item.id}</span>
+          <div class="item-info">
+            <div class="item-name" id="name-${item.id}">${esc(item.name)}</div>
+            <div class="item-desc" id="desc-${item.id}">${esc(item.description || '')}</div>
+            <div class="edit-row" id="edit-${item.id}">
+              <input type="text" id="edit-name-${item.id}" value="${esc(item.name)}" placeholder="Name" />
+              <input type="text" id="edit-desc-${item.id}" value="${esc(item.description || '')}" placeholder="Description" />
+              <button class="btn-primary" onclick="saveEdit(${item.id})">Save</button>
+              <button class="btn-secondary" onclick="cancelEdit(${item.id})">Cancel</button>
+            </div>
+          </div>
+          <div class="item-actions">
+            <button class="btn-edit" onclick="startEdit(${item.id})">Edit</button>
+            <button class="btn-delete" onclick="deleteItem(${item.id})">Delete</button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    async function createItem() {
+      const name = document.getElementById('new-name').value.trim();
+      const description = document.getElementById('new-desc').value.trim();
+      if (!name) { toast('Name is required', true); return; }
+
+      const res = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, description })
+      });
+
+      if (res.ok) {
+        document.getElementById('new-name').value = '';
+        document.getElementById('new-desc').value = '';
+        toast('Item added');
+        fetchItems();
+      } else {
+        const data = await res.json();
+        toast(data.message || 'Error', true);
+      }
+    }
+
+    function startEdit(id) {
+      document.getElementById(`edit-${id}`).classList.add('visible');
+    }
+
+    function cancelEdit(id) {
+      document.getElementById(`edit-${id}`).classList.remove('visible');
+    }
+
+    async function saveEdit(id) {
+      const name = document.getElementById(`edit-name-${id}`).value.trim();
+      const description = document.getElementById(`edit-desc-${id}`).value.trim();
+      if (!name) { toast('Name is required', true); return; }
+
+      const res = await fetch(`${API}/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, description })
+      });
+
+      if (res.ok) {
+        toast('Item updated');
+        fetchItems();
+      } else {
+        const data = await res.json();
+        toast(data.message || 'Error', true);
+      }
+    }
+
+    async function deleteItem(id) {
+      const res = await fetch(`${API}/${id}`, { method: 'DELETE' });
+      if (res.ok) {
+        toast('Item deleted');
+        fetchItems();
+      } else {
+        toast('Error deleting item', true);
+      }
+    }
+
+    function esc(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    let toastTimer;
+    function toast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = 'show' + (isError ? ' error' : '');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = ''; }, 2800);
+    }
+
+    fetchItems();
+  </script>
+</body>
+</html>

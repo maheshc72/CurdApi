@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "PowerShell(Get-ChildItem C:\\\\Personal\\\\Claude_Projects\\\\CurdApi | Where-Object { $_.Name -ne 'node_modules' } | Select-Object Name, PSIsContainer)",
+      "Bash(node index.js)",
+      "Bash(node -e ' *)"
+    ]
+  }
+}
